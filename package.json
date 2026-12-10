@@ -1,0 +1,5 @@
+{
+  "name": "chat-with-docs",
+  "private": true,
+  "workspaces": ["apps/*"]
+}
