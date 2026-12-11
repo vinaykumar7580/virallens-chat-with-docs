@@ -13,6 +13,8 @@ const schema = z.object({
     GEMINI_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()), // empty = not set
     EMBEDDING_MODEL: z.string().min(1).default("gemini-embedding-2"),
     CHAT_MODEL: z.string().min(1).default("gemini-3.5-flash"),
+    TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(1),
+    SHOW_CLIENT_IP: z.enum(["true", "false"]).default("false"),
 });
 
 const result = schema.safeParse(process.env);

@@ -23,9 +23,11 @@ Sign up, upload PDFs, and ask questions in plain language. Every answer shows th
 
 ## Run it
 
+> **Hosted on Render's free plan:** the first request after a quiet period can take about a minute while the server wakes up. After that it runs at normal speed.
+
 ### What you need
 
-- **Node.js 20 or newer.** It was built on Node 26.
+- **Node.js 22 or newer** (`@google/genai` requires it). It was built on Node 26.
 - **A TiDB Cloud Serverless cluster.** The free tier is enough. Create one at <https://tidbcloud.com>, then use **Connect** to get the host, port, user and password.
 - **A Gemini API key** from <https://aistudio.google.com/apikey>.
 
@@ -62,6 +64,8 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 | | `GEMINI_API_KEY` | Embeddings and answers |
 | | `EMBEDDING_MODEL` | Default `gemini-embedding-2` |
 | | `CHAT_MODEL` | Default `gemini-3.5-flash`. `gemini-3.5-flash-lite` has a larger free quota but is less accurate on tables. |
+| | `TRUST_PROXY` | Number of proxies in front of the API, so rate limits see the real visitor. `1` locally, `2` on Render. |
+| | `SHOW_CLIENT_IP` | `true` turns on `GET /api/health/ip` to check `TRUST_PROXY` after deploying. Keep it `false` otherwise. |
 | `apps/web/.env` | `API_URL` | Where Next.js forwards `/api/*`. Default `http://localhost:4000`. |
 
 Secrets live only in `.env` files, which git ignores. Only the `.env.example` files are committed.
@@ -72,6 +76,27 @@ Secrets live only in `.env` files, which git ignores. Only the `.env.example` fi
 # Re-chunk and re-embed every ready document, for example after changing the chunker
 npm run embeddings:backfill -w apps/api -- --all
 ```
+
+### Deploy to Render
+
+[`render.yaml`](render.yaml) is a Render Blueprint for two services in the **singapore** region, next to the TiDB cluster (AWS `ap-southeast-1`):
+- **`docchat-api`:** the Express API.
+- **`docchat-web`:** Next.js, which forwards `/api/*` to the API.
+
+Both services use the same Next.js forwarding as local development. That's what lets 10 MB uploads and slow answers (up to 60 s) through, which is why I didn't split the frontend onto Vercel.
+
+1. **Set up the database once, from your machine.** Run `npm run db:setup` (it uses `apps/api/.env`). TiDB Serverless accepts TLS connections from anywhere by default. If you've set an IP allow-list, allow Render's outbound IPs.
+2. **Create the Blueprint.** In Render: **New → Blueprint** and pick this repo. Fill in the values it asks for:
+   - `docchat-api`: `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `GEMINI_API_KEY`. `JWT_SECRET` is generated for you.
+   - `docchat-web`: `API_URL` = the API's public URL, for example `https://docchat-api.onrender.com`, with no trailing slash. Render shows the exact URL on the API service's page. If it differs from what you entered, fix `API_URL`, then use **Manual Deploy → Clear build cache & deploy** on the web service. The address is built into the app at build time.
+3. **Check the visitor IP once.** Open `https://<web-service>.onrender.com/api/health/ip`. `ip` must be **your own public IP** (compare with any "what is my IP" site).
+   - It should be correct with `TRUST_PROXY=2`.
+   - If it shows a Render or internal address instead, look at `forwardedFor`. Count from the right to your IP and set `TRUST_PROXY` to that number.
+   - Then set `SHOW_CLIENT_IP=false`.
+   - Why it matters: login and signup limits are counted per IP. A wrong value makes every visitor share one limit.
+4. **Smoke test.** Sign up, upload a PDF, wait for **Ready**, and ask a question.
+
+**Plans:** both services use the free plan. Free services sleep after 15 minutes without traffic, and the first request then takes about a minute. To keep them awake during a review window, have a free uptime pinger (UptimeRobot, cron-job.org) open `/login` and `/api/health` on the web URL every 10 minutes. Turn it off afterwards: the free plan has 750 running hours per month for the whole account.
 
 ---
 

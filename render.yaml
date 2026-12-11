@@ -1,0 +1,64 @@
+# Render Blueprint: deploys the API and the web app as two services.
+# Render dashboard → New → Blueprint → pick this repo. Values marked `sync: false`
+# are asked for when the Blueprint is created. They're never stored in this file.
+#
+# Region: singapore, next to the TiDB cluster (AWS ap-southeast-1). Change both if your DB is elsewhere.
+# Plan: free services sleep after 15 min idle (~1 min to wake). Use `starter` while people are testing.
+
+services:
+  - type: web
+    name: docchat-api
+    runtime: node
+    region: singapore
+    plan: free
+    # --include=dev: TypeScript and type packages are devDependencies, needed to build.
+    buildCommand: npm ci --include=dev && npm run build -w apps/api
+    startCommand: npm run start -w apps/api
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        value: chat_with_docs
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: EMBEDDING_MODEL
+        value: gemini-embedding-2
+      - key: CHAT_MODEL
+        value: gemini-3.5-flash
+      # Visitor → Render → Next.js → Render → API: expected 2 hops. Confirm with
+      # SHOW_CLIENT_IP (README → Deploy), then set SHOW_CLIENT_IP to "false".
+      - key: TRUST_PROXY
+        value: "2"
+      - key: SHOW_CLIENT_IP
+        value: "true"
+
+  - type: web
+    name: docchat-web
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build -w apps/web
+    startCommand: npm run start -w apps/web
+    healthCheckPath: /login
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # The API's public URL, e.g. https://docchat-api.onrender.com (no trailing slash).
+      # It is built into the app, so after changing it: Manual Deploy → Clear build cache & deploy.
+      - key: API_URL
+        sync: false
