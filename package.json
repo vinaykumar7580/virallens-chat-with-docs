@@ -5,7 +5,8 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "concurrently -n api,web \"npm run dev -w apps/api\" \"npm run dev -w apps/web\""
+    "dev": "concurrently -n api,web \"npm run dev -w apps/api\" \"npm run dev -w apps/web\"",
+    "db:setup": "npm run db:setup -w apps/api"
   },
   "devDependencies": {
     "concurrently": "^10.1.0",

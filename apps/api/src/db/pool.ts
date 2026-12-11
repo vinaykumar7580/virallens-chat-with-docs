@@ -7,6 +7,7 @@ export const connectionOptions = {
   user: env.DB_USER,
   password: env.DB_PASSWORD,
   ssl: { minVersion: "TLSv1.2", rejectUnauthorized: true },
+  timezone: "Z",
 };
 
 export const pool = mysql.createPool({

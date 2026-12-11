@@ -4,6 +4,8 @@ import { pool } from "../db/pool.js";
 
 export type VersionStatus = "processing" | "ready" | "failed";
 
+export type Replacement = { fileName: string | null; status: VersionStatus; error: string | null };
+
 export type DocumentSummary = {
   id: string;
   name: string;
@@ -12,39 +14,56 @@ export type DocumentSummary = {
   status: VersionStatus | null;
   error: string | null;
   pageCount: number | null;
+  replacement: Replacement | null;
 };
 
-type SummaryRow = DocumentSummary & RowDataPacket;
+type SummaryRow = Omit<DocumentSummary, "replacement"> & {
+  replacementFileName: string | null;
+  replacementStatus: VersionStatus | null;
+  replacementError: string | null;
+} & RowDataPacket;
 
 
 function selectSummaries(where: string) {
   return `
     SELECT d.id, d.name, d.created_at AS createdAt,
-           v.id AS versionId, v.status, v.error, v.page_count AS pageCount
+           v.id AS versionId, v.status, v.error, v.page_count AS pageCount,
+           r.file_name AS replacementFileName, r.status AS replacementStatus, r.error AS replacementError
     FROM (
-      SELECT d.id, d.user_id, d.name, d.created_at,
-             COALESCE(
-               d.active_version_id,
-               (SELECT latest.id FROM document_versions latest
-                 WHERE latest.document_id = d.id AND latest.user_id = d.user_id
-                 ORDER BY latest.created_at DESC LIMIT 1)
-             ) AS shown_version_id
+      SELECT d.id, d.user_id, d.name, d.created_at, d.active_version_id,
+             (SELECT latest.id FROM document_versions latest
+               WHERE latest.document_id = d.id AND latest.user_id = d.user_id
+               ORDER BY latest.created_at DESC, latest.id = d.active_version_id
+               LIMIT 1) AS latest_version_id
       FROM documents d
       WHERE ${where}
     ) d
-    LEFT JOIN document_versions v ON v.id = d.shown_version_id AND v.user_id = d.user_id
+    LEFT JOIN document_versions v
+      ON v.id = COALESCE(d.active_version_id, d.latest_version_id) AND v.user_id = d.user_id
+    LEFT JOIN document_versions r
+      ON r.id = d.latest_version_id AND r.user_id = d.user_id
+     AND d.active_version_id IS NOT NULL AND r.id <> d.active_version_id
     ORDER BY d.created_at DESC
   `;
 }
 
+function toSummary({ replacementFileName, replacementStatus, replacementError, ...row }: SummaryRow): DocumentSummary {
+  return {
+    ...row,
+    replacement: replacementStatus
+      ? { fileName: replacementFileName, status: replacementStatus, error: replacementError }
+      : null,
+  };
+}
+
 export async function listDocuments(userId: string): Promise<DocumentSummary[]> {
   const [rows] = await pool.query<SummaryRow[]>(selectSummaries("d.user_id = ?"), [userId]);
-  return rows;
+  return rows.map(toSummary);
 }
 
 export async function findDocument(userId: string, documentId: string): Promise<DocumentSummary | null> {
   const [rows] = await pool.query<SummaryRow[]>(selectSummaries("d.user_id = ? AND d.id = ?"), [userId, documentId]);
-  return rows[0] ?? null;
+  return rows[0] ? toSummary(rows[0]) : null;
 }
 
 export async function createDocument(userId: string, name: string) {
@@ -55,8 +74,8 @@ export async function createDocument(userId: string, name: string) {
     await connection.beginTransaction();
     await connection.execute("INSERT INTO documents (id, user_id, name) VALUES (?, ?, ?)", [documentId, userId, name]);
     await connection.execute(
-      "INSERT INTO document_versions (id, document_id, user_id) VALUES (?, ?, ?)",
-      [versionId, documentId, userId],
+      "INSERT INTO document_versions (id, document_id, user_id, file_name) VALUES (?, ?, ?, ?)",
+      [versionId, documentId, userId, name],
     );
     await connection.commit();
     return { documentId, versionId };
@@ -115,13 +134,75 @@ export async function saveVersionContent(ids: Ids, pages: string[], chunks: Embe
       "UPDATE document_versions SET status = 'ready', page_count = ?, error = NULL WHERE id = ? AND user_id = ?",
       [pages.length, versionId, userId],
     );
+
     await connection.execute(
-      "UPDATE documents SET active_version_id = ? WHERE id = ? AND user_id = ?",
+      `UPDATE documents d
+       JOIN document_versions v ON v.id = ? AND v.document_id = d.id AND v.user_id = d.user_id
+       SET d.active_version_id = v.id, d.name = COALESCE(v.file_name, d.name)
+       WHERE d.id = ? AND d.user_id = ?`,
       [versionId, documentId, userId],
+    );
+    await connection.execute(
+      "DELETE FROM document_versions WHERE document_id = ? AND user_id = ? AND id <> ?",
+      [documentId, userId, versionId],
     );
   });
 }
 
+export type NewVersionResult = { ok: true; versionId: string } | { ok: false; reason: "not_found" | "busy" };
+
+
+export async function createReplacementVersion(
+  userId: string,
+  documentId: string,
+  fileName: string,
+): Promise<NewVersionResult> {
+  const versionId = randomUUID();
+  let result: NewVersionResult = { ok: true, versionId };
+
+  await inTransaction(async (connection) => {
+    const [docs] = await connection.query<RowDataPacket[]>(
+      "SELECT id FROM documents WHERE id = ? AND user_id = ? FOR UPDATE",
+      [documentId, userId],
+    );
+    if (docs.length === 0) {
+      result = { ok: false, reason: "not_found" };
+      return;
+    }
+    const [busy] = await connection.query<RowDataPacket[]>(
+      "SELECT 1 FROM document_versions WHERE document_id = ? AND user_id = ? AND status = 'processing' LIMIT 1",
+      [documentId, userId],
+    );
+    if (busy.length > 0) {
+      result = { ok: false, reason: "busy" };
+      return;
+    }
+
+    await connection.execute(
+      `DELETE v FROM document_versions v
+       JOIN documents d ON d.id = v.document_id AND d.user_id = v.user_id
+       WHERE v.document_id = ? AND v.user_id = ? AND v.status = 'failed'
+         AND (d.active_version_id IS NULL OR v.id <> d.active_version_id)`,
+      [documentId, userId],
+    );
+    await connection.execute(
+      "INSERT INTO document_versions (id, document_id, user_id, file_name) VALUES (?, ?, ?, ?)",
+      [versionId, documentId, userId, fileName],
+    );
+  });
+  return result;
+}
+
+export async function dismissFailedReplacement(userId: string, documentId: string): Promise<boolean> {
+  const [result] = await pool.execute<ResultSetHeader>(
+    `DELETE v FROM document_versions v
+     JOIN documents d ON d.id = v.document_id AND d.user_id = v.user_id
+     WHERE v.document_id = ? AND v.user_id = ? AND v.status = 'failed'
+       AND d.active_version_id IS NOT NULL AND v.id <> d.active_version_id`,
+    [documentId, userId],
+  );
+  return result.affectedRows > 0;
+}
 
 
 export async function findVersionsToEmbed(all = false): Promise<(Ids & { name: string })[]> {

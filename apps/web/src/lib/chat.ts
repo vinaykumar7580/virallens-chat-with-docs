@@ -6,6 +6,7 @@ export type Citation = {
   documentName: string;
   page: number;
   quote: string; 
+  fromTable: boolean; 
 };
 
 export type ChatAnswer = {
@@ -42,7 +43,7 @@ export async function askQuestion(question: string, documentIds?: string[]): Pro
     reply: {
       answer: body.answer,
       grounded: Boolean(body.grounded),
-      citations: body.citations ?? [],
+      citations: (body.citations ?? []).map((c) => ({ ...c, fromTable: Boolean(c.fromTable) })),
       unverified: body.unverified ?? 0,
     },
   };

@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS document_versions (
   status ENUM('processing', 'ready', 'failed') NOT NULL DEFAULT 'processing',
   error VARCHAR(500) NULL,
   page_count INT NULL,
+  file_name VARCHAR(255) NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY versions_owner (id, document_id, user_id),
   KEY versions_document (document_id, user_id),
@@ -57,3 +58,5 @@ CREATE TABLE IF NOT EXISTS document_pages (
   CONSTRAINT pages_version_fk FOREIGN KEY (version_id, document_id, user_id)
     REFERENCES document_versions (id, document_id, user_id) ON DELETE CASCADE
 );
+
+ALTER TABLE document_versions ADD COLUMN IF NOT EXISTS file_name VARCHAR(255) NULL;

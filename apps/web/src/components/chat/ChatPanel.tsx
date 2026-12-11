@@ -47,6 +47,14 @@ function CitationCard({ citation, anchorId, highlighted }: { citation: Citation;
         </span>
         <span className="text-slate-500">·</span>
         <span className="font-medium text-slate-300">Page {citation.page}</span>
+        {citation.fromTable && (
+          <span
+            className="inline-flex items-center gap-1 rounded-full bg-amber-300/10 px-2 py-0.5 font-medium text-amber-200 ring-1 ring-amber-300/25"
+            title="This quote is a row from a table. Column headings are lost when text is taken out of a PDF, so check the value against the table on this page."
+          >
+            Table row: check the column
+          </span>
+        )}
         <span
           className="ml-auto inline-flex items-center gap-1 rounded-full bg-emerald-400/10 px-2 py-0.5 font-medium text-emerald-300 ring-1 ring-emerald-400/20"
           title="This exact passage was found on this page of the document."
@@ -112,6 +120,17 @@ function AssistantMessage({
           return <CitationCard key={c.n} citation={c} anchorId={anchorId} highlighted={highlighted === anchorId} />;
         })}
       </ul>
+
+      {reply.citations.some((c) => c.fromTable) && (
+        <p className="flex items-start gap-1.5 rounded-lg border border-amber-300/20 bg-amber-300/[0.06] px-3 py-2 text-xs leading-relaxed text-amber-100/90">
+          <InfoIcon className="mt-px size-3.5 shrink-0 text-amber-300" />
+          <span>
+            Part of this answer was read from a table. The row is really on that page, but PDF tables lose their
+            column headings when the text is extracted, so the AI can pick the wrong column. Check the value on page{" "}
+            {[...new Set(reply.citations.filter((c) => c.fromTable).map((c) => c.page))].join(", ")} before relying on it.
+          </span>
+        </p>
+      )}
 
       {reply.unverified > 0 && (
         <p className="flex items-start gap-1.5 text-xs text-amber-200/80">

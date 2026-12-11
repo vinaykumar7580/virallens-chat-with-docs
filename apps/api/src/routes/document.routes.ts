@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
-import { list, remove, show, upload } from "../controllers/document.controller.js";
+import { dismissReplacement, list, remove, replace, show, upload } from "../controllers/document.controller.js";
 import { checkAuth } from "../middleware/requireAuth.js";
 import { uploadPdf } from "../middleware/uploadPdf.js";
 
@@ -21,3 +21,5 @@ documentRouter.get("/", list);
 documentRouter.post("/", uploadLimiter, uploadPdf, upload);
 documentRouter.get("/:id", show);
 documentRouter.delete("/:id", remove);
+documentRouter.post("/:id/versions", uploadLimiter, uploadPdf, replace);
+documentRouter.delete("/:id/replacement", dismissReplacement);

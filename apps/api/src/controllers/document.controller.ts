@@ -1,7 +1,9 @@
 import type { Request, Response } from "express";
 import {
   createDocument,
+  createReplacementVersion,
   deleteDocument,
+  dismissFailedReplacement,
   findDocument,
   listDocuments,
   markVersionFailed,
@@ -37,6 +39,8 @@ async function processVersion(ids: Ids, name: string, file: Buffer) {
       chunks.map((chunk, i) => ({ ...chunk, embedding: vectors[i]! })),
     );
   } catch (error) {
+    if ((error as { code?: string }).code === "ER_NO_REFERENCED_ROW_2") return;
+
     const known = error instanceof PdfError || error instanceof EmbeddingError;
     const message = known ? error.message : "Something went wrong while reading this PDF. Please try again.";
     if (!known) console.error("PDF processing failed:", error);
@@ -48,16 +52,22 @@ async function processVersion(ids: Ids, name: string, file: Buffer) {
   }
 }
 
-export async function upload(req: Request, res: Response) {
+function uploadedPdf(req: Request, res: Response): Express.Multer.File | null {
   const file = req.file;
   if (!file) {
     res.status(400).json({ error: 'Choose a PDF to upload, in a form field named "file".' });
-    return;
+    return null;
   }
   if (!looksLikePdf(file.buffer)) {
     res.status(415).json({ error: "This file isn't a real PDF." });
-    return;
+    return null;
   }
+  return file;
+}
+
+export async function upload(req: Request, res: Response) {
+  const file = uploadedPdf(req, res);
+  if (!file) return;
 
   const userId = req.userId!;
   const name = cleanFileName(file.originalname);
@@ -88,6 +98,39 @@ export async function remove(req: Request, res: Response) {
   const deleted = UUID.test(id) && (await deleteDocument(req.userId!, id));
   if (!deleted) {
     res.status(404).json({ error: "Document not found" });
+    return;
+  }
+  res.status(204).end();
+}
+
+export async function replace(req: Request, res: Response) {
+  const id = String(req.params.id);
+  if (!UUID.test(id)) {
+    res.status(404).json({ error: "Document not found" });
+    return;
+  }
+  const file = uploadedPdf(req, res);
+  if (!file) return;
+
+  const userId = req.userId!;
+  const name = cleanFileName(file.originalname);
+  const result = await createReplacementVersion(userId, id, name);
+  if (!result.ok) {
+    if (result.reason === "not_found") res.status(404).json({ error: "Document not found" });
+    else res.status(409).json({ error: "This document is still being processed. Wait until it's done, then try again." });
+    return;
+  }
+
+  void processVersion({ userId, documentId: id, versionId: result.versionId }, name, file.buffer);
+
+  res.status(202).json({ document: await findDocument(userId, id) });
+}
+
+export async function dismissReplacement(req: Request, res: Response) {
+  const id = String(req.params.id);
+  const dismissed = UUID.test(id) && (await dismissFailedReplacement(req.userId!, id));
+  if (!dismissed) {
+    res.status(404).json({ error: "No failed replacement to dismiss" });
     return;
   }
   res.status(204).end();

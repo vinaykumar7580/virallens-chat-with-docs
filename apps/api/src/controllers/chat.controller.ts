@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import { getPageTexts, pageKey, searchChunks, type Source } from "../models/chat.model.js";
 import { ChatError, generateAnswer } from "../utils/answer.js";
-import { findQuote, renumberMarkers } from "../utils/citations.js";
+import { findQuote, looksLikeTableRow, renumberMarkers } from "../utils/citations.js";
 import { embedQuery, EmbeddingError } from "../utils/embeddings.js";
 
 const TOP_K = 8; 
@@ -20,6 +20,7 @@ export type Citation = {
   documentName: string;
   page: number;
   quote: string; 
+  fromTable: boolean;
 };
 
 type ChatReply = {
@@ -90,7 +91,14 @@ export async function ask(req: Request, res: Response) {
         return;
       }
       const n = citations.length + 1;
-      citations.push({ n, documentId: source.documentId, documentName: source.documentName, page: source.page, quote: exact });
+      citations.push({
+        n,
+        documentId: source.documentId,
+        documentName: source.documentName,
+        page: source.page,
+        quote: exact,
+        fromTable: looksLikeTableRow(exact),
+      });
       newNumber.set(i + 1, n);
     });
 

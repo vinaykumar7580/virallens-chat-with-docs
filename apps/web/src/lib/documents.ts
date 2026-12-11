@@ -3,6 +3,8 @@ export const MAX_UPLOAD_MB = 10;
 
 export type DocumentStatus = "processing" | "ready" | "failed";
 
+export type Replacement = { fileName: string | null; status: DocumentStatus; error: string | null };
+
 export type DocumentSummary = {
   id: string;
   name: string;
@@ -11,6 +13,7 @@ export type DocumentSummary = {
   status: DocumentStatus | null;
   error: string | null;
   pageCount: number | null;
+  replacement: Replacement | null;
 };
 
 export class UnauthorizedError extends Error {}
@@ -45,10 +48,10 @@ export type UploadResult =
   | { ok: true; document: DocumentSummary }
   | { ok: false; message: string; unauthorized?: boolean };
 
-export function uploadDocument(file: File, onProgress: (fraction: number) => void): Promise<UploadResult> {
+function sendPdf(url: string, file: File, onProgress: (fraction: number) => void): Promise<UploadResult> {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/documents");
+    xhr.open("POST", url);
     xhr.responseType = "json";
 
     xhr.upload.onprogress = (event) => {
@@ -66,6 +69,23 @@ export function uploadDocument(file: File, onProgress: (fraction: number) => voi
     form.append("file", file);
     xhr.send(form);
   });
+}
+
+export function uploadDocument(file: File, onProgress: (fraction: number) => void): Promise<UploadResult> {
+  return sendPdf("/api/documents", file, onProgress);
+}
+
+export function replaceDocument(id: string, file: File, onProgress: (fraction: number) => void): Promise<UploadResult> {
+  return sendPdf(`/api/documents/${encodeURIComponent(id)}/versions`, file, onProgress);
+}
+
+export async function dismissReplacement(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`/api/documents/${encodeURIComponent(id)}/replacement`, { method: "DELETE" });
+    return res.ok || res.status === 404;
+  } catch {
+    return false;
+  }
 }
 
 export async function deleteDocument(id: string): Promise<boolean> {
