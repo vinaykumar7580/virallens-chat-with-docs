@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuroraBackground, Logo } from "@/components/auth/AuthShell";
+import { DocumentsPanel } from "@/components/documents/DocumentsPanel";
 import { fetchCurrentUser, logout, type AuthUser } from "@/lib/auth";
 
 export function Dashboard() {
@@ -111,18 +112,10 @@ export function Dashboard() {
           </span>
         </h1>
         <p className="mt-3 max-w-xl animate-fade-up text-slate-400 [animation-delay:200ms]">
-          You&apos;re logged in. Document upload and chat come next.
+          Upload PDFs and we&apos;ll read every page, ready for you to ask questions.
         </p>
 
-        <div className="mt-12 grid animate-fade-up place-items-center rounded-3xl border border-dashed border-white/15 bg-white/[0.02] px-6 py-16 text-center backdrop-blur-sm [animation-delay:300ms]">
-          <span className="grid size-14 animate-float place-items-center rounded-2xl bg-gradient-to-br from-cyan-300/20 to-indigo-400/20 text-cyan-300 ring-1 ring-cyan-300/30">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-7" aria-hidden="true">
-              <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
-          <p className="mt-5 font-medium text-white">No documents yet</p>
-          <p className="mt-1 text-sm text-slate-400">Uploading PDFs is the next step to build.</p>
-        </div>
+        <DocumentsPanel />
       </main>
     </div>
   );

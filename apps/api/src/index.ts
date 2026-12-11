@@ -3,12 +3,13 @@ import express, { type NextFunction, type Request, type Response } from "express
 import helmet from "helmet";
 import { pool } from "./db/pool.js";
 import { env } from "./env.js";
+import { failInterruptedVersions } from "./models/document.model.js";
+import { embeddingsConfigured } from "./utils/embeddings.js";
 import { authRouter } from "./routes/auth.routes.js";
+import { documentRouter } from "./routes/document.routes.js";
 
 const app = express();
 
-// Requests arrive through the Next.js proxy, so trust one proxy hop
-// to get the real visitor IP for rate limiting
 app.set("trust proxy", 1);
 
 app.use(helmet());
@@ -21,8 +22,8 @@ app.get("/api/health", (_req, res) => {
 });
 
 app.use("/api/auth", authRouter);
+app.use("/api/documents", documentRouter);
 
-// Catches errors thrown in any route, so the server answers instead of hanging
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   console.error(error);
   res.status(500).json({ error: "Something went wrong" });
@@ -35,8 +36,15 @@ app.listen(env.PORT, async (error) => {
   try {
     await pool.query("SELECT 1");
     console.log("Database connected");
+
+    const interrupted = await failInterruptedVersions();
+    if (interrupted > 0) console.log(`Marked ${interrupted} interrupted upload(s) as failed`);
   } catch (err) {
     console.error("Database not connected:", err);
+  }
+
+  if (!embeddingsConfigured) {
+    console.warn("GEMINI_API_KEY is not set: PDF uploads will fail until it is added to apps/api/.env");
   }
 
   console.log(`API running on port ${env.PORT}`);

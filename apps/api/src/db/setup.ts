@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import mysql from "mysql2/promise";
 import { env } from "../env.js";
-import { connectionOptions } from "./pool.js";
+import { connectionOptions, pool } from "./pool.js";
 
 const sql = await readFile(new URL("../../schema.sql", import.meta.url), "utf8");
 const statements = sql
@@ -23,4 +23,5 @@ try {
   console.log("Tables ready:", tables);
 } finally {
   await db.end();
+  await pool.end();
 }

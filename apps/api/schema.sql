@@ -45,3 +45,15 @@ CREATE TABLE IF NOT EXISTS chunks (
   CONSTRAINT chunks_version_fk FOREIGN KEY (version_id, document_id, user_id)
     REFERENCES document_versions (id, document_id, user_id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS document_pages (
+  version_id CHAR(36) NOT NULL,
+  document_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  page INT NOT NULL,
+  content MEDIUMTEXT NOT NULL,
+  PRIMARY KEY (version_id, page),
+  KEY pages_version (version_id, document_id, user_id),
+  CONSTRAINT pages_version_fk FOREIGN KEY (version_id, document_id, user_id)
+    REFERENCES document_versions (id, document_id, user_id) ON DELETE CASCADE
+);

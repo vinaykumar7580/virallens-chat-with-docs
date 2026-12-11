@@ -13,11 +13,8 @@ export const pool = mysql.createPool({
   ...connectionOptions,
   database: env.DB_NAME,
   connectionLimit: 5,
-  // TiDB Cloud closes connections that sit idle, and reusing one of those fails
-  // with ECONNRESET. Close idle connections ourselves first. mysql2 only runs
-  // this cleanup when maxIdle is lower than connectionLimit.
   maxIdle: 2,
-  idleTimeout: 30_000, // close a connection after 30 s unused
+  idleTimeout: 30_000, 
   enableKeepAlive: true,
   keepAliveInitialDelay: 10_000,
 });

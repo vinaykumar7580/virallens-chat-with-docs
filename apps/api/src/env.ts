@@ -9,7 +9,9 @@ const schema = z.object({
     DB_PASSWORD: z.string().min(1),
     DB_NAME: z.string().regex(/^[a-z0-9_]+$/).default("chat_with_docs"),
     NODE_ENV: z.string().default("development"),
-    JWT_SECRET: z.string().min(32), // signs login tokens; long so it can't be guessed
+    JWT_SECRET: z.string().min(32), 
+    GEMINI_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()), // empty = not set
+    EMBEDDING_MODEL: z.string().min(1).default("gemini-embedding-2"),
 });
 
 const result = schema.safeParse(process.env);
