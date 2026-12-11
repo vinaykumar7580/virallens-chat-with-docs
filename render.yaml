@@ -38,12 +38,13 @@ services:
         value: gemini-embedding-2
       - key: CHAT_MODEL
         value: gemini-3.5-flash
-      # Visitor → Render → Next.js → Render → API: expected 2 hops. Confirm with
-      # SHOW_CLIENT_IP (README → Deploy), then set SHOW_CLIENT_IP to "false".
+      # Measured on the live deployment: requests pass Render's Cloudflare edge twice
+      # (before Next.js and before the API), so 6 hops is where the visitor's IP sits.
+      # To re-check: set SHOW_CLIENT_IP to "true", open /api/health/ip, then set it back.
       - key: TRUST_PROXY
-        value: "2"
+        value: "6"
       - key: SHOW_CLIENT_IP
-        value: "true"
+        value: "false"
 
   - type: web
     name: docchat-web

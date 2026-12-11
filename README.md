@@ -1,5 +1,7 @@
 # DocChat: chat with your documents, with quotes you can check
 
+**Live:** <https://docchat-web-p23o.onrender.com>. Sign up with any email and password. Free hosting, so the first request after a quiet period can take about a minute.
+
 Sign up, upload PDFs, and ask questions in plain language. Every answer shows the **exact quote and page** it came from, and the server checks each quote against the PDF's text before you see it. If no quote can be verified, the app says so instead of guessing.
 
 - **Frontend:** Next.js 16 and Tailwind CSS v4 (`apps/web`)
@@ -64,7 +66,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 | | `GEMINI_API_KEY` | Embeddings and answers |
 | | `EMBEDDING_MODEL` | Default `gemini-embedding-2` |
 | | `CHAT_MODEL` | Default `gemini-3.5-flash`. `gemini-3.5-flash-lite` has a larger free quota but is less accurate on tables. |
-| | `TRUST_PROXY` | Number of proxies in front of the API, so rate limits see the real visitor. `1` locally, `2` on Render. |
+| | `TRUST_PROXY` | Number of proxies in front of the API, so rate limits see the real visitor. `1` locally, `6` on Render (measured: Render's Cloudflare edge sits in front of both services). |
 | | `SHOW_CLIENT_IP` | `true` turns on `GET /api/health/ip` to check `TRUST_PROXY` after deploying. Keep it `false` otherwise. |
 | `apps/web/.env` | `API_URL` | Where Next.js forwards `/api/*`. Default `http://localhost:4000`. |
 
@@ -90,7 +92,7 @@ Both services use the same Next.js forwarding as local development. That's what 
    - `docchat-api`: `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `GEMINI_API_KEY`. `JWT_SECRET` is generated for you.
    - `docchat-web`: `API_URL` = the API's public URL, for example `https://docchat-api.onrender.com`, with no trailing slash. Render shows the exact URL on the API service's page. If it differs from what you entered, fix `API_URL`, then use **Manual Deploy → Clear build cache & deploy** on the web service. The address is built into the app at build time.
 3. **Check the visitor IP once.** Open `https://<web-service>.onrender.com/api/health/ip`. `ip` must be **your own public IP** (compare with any "what is my IP" site).
-   - It should be correct with `TRUST_PROXY=2`.
+   - It should be correct with `TRUST_PROXY=6`, the value measured on the live deployment. Each request passes Render's Cloudflare edge twice: once before Next.js and once before the API. With `2`, it showed a Cloudflare address instead of the visitor.
    - If it shows a Render or internal address instead, look at `forwardedFor`. Count from the right to your IP and set `TRUST_PROXY` to that number.
    - Then set `SHOW_CLIENT_IP=false`.
    - Why it matters: login and signup limits are counted per IP. A wrong value makes every visitor share one limit.
