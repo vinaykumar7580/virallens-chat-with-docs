@@ -1,8 +1,8 @@
-import { ApiError, GoogleGenAI } from "@google/genai";
+import { ApiError } from "@google/genai";
 import { env } from "../env.js";
+import { ai, geminiConfigured, isDailyQuota, isRetryable, retryDelayMs, sleep } from "./gemini.js";
 
-export const EMBEDDING_DIMENSIONS = 768; 
-
+export const EMBEDDING_DIMENSIONS = 768;
 
 const BATCH_SIZE = 50;
 const MAX_ATTEMPTS = 8;
@@ -10,33 +10,19 @@ const MAX_WAIT_MS = 65_000;
 
 export class EmbeddingError extends Error {}
 
-const ai = env.GEMINI_API_KEY ? new GoogleGenAI({ apiKey: env.GEMINI_API_KEY }) : null;
-
-export const embeddingsConfigured = ai !== null;
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+export const embeddingsConfigured = geminiConfigured;
 
 function normalize(values: number[]): number[] {
   const length = Math.hypot(...values);
   return length === 0 ? values : values.map((v) => v / length);
 }
 
-function isRetryable(error: unknown): boolean {
-  if (error instanceof ApiError) return error.status === 429 || error.status >= 500;
-  return true;
-}
+type RetryBudget = { maxAttempts: number; maxWaitMs: number; timeoutMs: number };
 
-function isDailyQuota(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 429 && /per ?day/i.test(error.message);
-}
+const UPLOAD_BUDGET: RetryBudget = { maxAttempts: MAX_ATTEMPTS, maxWaitMs: MAX_WAIT_MS, timeoutMs: 60_000 };
+const QUERY_BUDGET: RetryBudget = { maxAttempts: 2, maxWaitMs: 3_000, timeoutMs: 6_000 }; // at most ~15 s
 
-function retryDelayMs(error: unknown, attempt: number): number {
-  const suggested = error instanceof ApiError ? /retry in ([\d.]+)s/i.exec(error.message)?.[1] : undefined;
-  const ms = suggested ? Number(suggested) * 1000 + 1000 : 1000 * 2 ** (attempt - 1); // else 1 s, 2 s, 4 s…
-  return Math.min(ms, MAX_WAIT_MS);
-}
-
-async function embedBatch(texts: string[]): Promise<number[][]> {
+async function embedBatch(texts: string[], budget: RetryBudget): Promise<number[][]> {
   if (!ai) throw new EmbeddingError("Embeddings aren't set up: GEMINI_API_KEY is missing on the server.");
 
   for (let attempt = 1; ; attempt++) {
@@ -44,7 +30,7 @@ async function embedBatch(texts: string[]): Promise<number[][]> {
       const response = await ai.models.embedContent({
         model: env.EMBEDDING_MODEL,
         contents: texts.map((text) => ({ role: "user", parts: [{ text }] })),
-        config: { outputDimensionality: EMBEDDING_DIMENSIONS },
+        config: { outputDimensionality: EMBEDDING_DIMENSIONS, httpOptions: { timeout: budget.timeoutMs } },
       });
       const vectors = response.embeddings?.map((e) => e.values ?? []) ?? [];
 
@@ -63,11 +49,11 @@ async function embedBatch(texts: string[]): Promise<number[][]> {
         console.error("Embedding daily quota used up:", (error as Error).message);
         throw new EmbeddingError("Today's embedding quota is used up. Please try again tomorrow.");
       }
-      if (attempt >= MAX_ATTEMPTS || !isRetryable(error)) {
+      if (attempt >= budget.maxAttempts || !isRetryable(error)) {
         console.error("Embedding failed:", error);
         throw new EmbeddingError("The embedding service is busy or unreachable. Please try again in a minute.");
       }
-      await sleep(retryDelayMs(error, attempt));
+      await sleep(retryDelayMs(error, attempt, budget.maxWaitMs));
     }
   }
 }
@@ -79,12 +65,12 @@ export async function embedDocumentChunks(title: string, texts: string[]): Promi
   const vectors: number[][] = [];
   for (let start = 0; start < texts.length; start += BATCH_SIZE) {
     const batch = texts.slice(start, start + BATCH_SIZE).map((t) => documentText(title, t));
-    vectors.push(...(await embedBatch(batch)));
+    vectors.push(...(await embedBatch(batch, UPLOAD_BUDGET)));
   }
   return vectors;
 }
 
 export async function embedQuery(query: string): Promise<number[]> {
-  const [vector] = await embedBatch([queryText(query)]);
+  const [vector] = await embedBatch([queryText(query)], QUERY_BUDGET);
   return vector!;
 }

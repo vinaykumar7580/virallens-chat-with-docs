@@ -7,6 +7,7 @@ import { failInterruptedVersions } from "./models/document.model.js";
 import { embeddingsConfigured } from "./utils/embeddings.js";
 import { authRouter } from "./routes/auth.routes.js";
 import { documentRouter } from "./routes/document.routes.js";
+import { chatRouter } from "./routes/chat.routes.js";
 
 const app = express();
 
@@ -23,6 +24,7 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/auth", authRouter);
 app.use("/api/documents", documentRouter);
+app.use("/api/chat", chatRouter);
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   console.error(error);
@@ -44,7 +46,7 @@ app.listen(env.PORT, async (error) => {
   }
 
   if (!embeddingsConfigured) {
-    console.warn("GEMINI_API_KEY is not set: PDF uploads will fail until it is added to apps/api/.env");
+    console.warn("GEMINI_API_KEY is not set: PDF uploads and chat will fail until it is added to apps/api/.env");
   }
 
   console.log(`API running on port ${env.PORT}`);

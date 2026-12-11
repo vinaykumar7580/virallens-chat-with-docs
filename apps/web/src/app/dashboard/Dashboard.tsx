@@ -3,13 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuroraBackground, Logo } from "@/components/auth/AuthShell";
+import { ChatPanel } from "@/components/chat/ChatPanel";
 import { DocumentsPanel } from "@/components/documents/DocumentsPanel";
 import { fetchCurrentUser, logout, type AuthUser } from "@/lib/auth";
+import type { DocumentSummary } from "@/lib/documents";
 
 export function Dashboard() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
+  const [documents, setDocuments] = useState<DocumentSummary[] | null>(null);
 
   const router = useRouter();
 
@@ -58,7 +61,7 @@ export function Dashboard() {
       <AuroraBackground />
 
       <header className="relative border-b border-white/10 bg-white/[0.02] backdrop-blur-xl">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <Logo />
           <div className="flex items-center gap-3">
             <span className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] py-1 pl-1 pr-3 text-sm text-slate-300 sm:flex">
@@ -80,7 +83,7 @@ export function Dashboard() {
       </header>
 
       {logoutError && (
-        <div className="relative mx-auto max-w-5xl px-6 pt-6">
+        <div className="relative mx-auto max-w-6xl px-6 pt-6">
           <div
             role="alert"
             className="flex animate-shake items-center gap-3 rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
@@ -103,7 +106,7 @@ export function Dashboard() {
         </div>
       )}
 
-      <main className="relative mx-auto max-w-5xl px-6 py-20">
+      <main className="relative mx-auto max-w-6xl px-6 py-16">
         <p className="animate-fade-up text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Dashboard</p>
         <h1 className="mt-3 animate-fade-up text-4xl font-semibold tracking-tight text-white [animation-delay:100ms]">
           Welcome,{" "}
@@ -112,10 +115,13 @@ export function Dashboard() {
           </span>
         </h1>
         <p className="mt-3 max-w-xl animate-fade-up text-slate-400 [animation-delay:200ms]">
-          Upload PDFs and we&apos;ll read every page, ready for you to ask questions.
+          Upload PDFs, then ask questions. Every answer shows the exact quote and page it came from.
         </p>
 
-        <DocumentsPanel />
+        <div className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start">
+          <DocumentsPanel onDocumentsChange={setDocuments} />
+          <ChatPanel documents={documents} />
+        </div>
       </main>
     </div>
   );

@@ -55,7 +55,7 @@ function FileIcon({ tone }: { tone: "pdf" | "muted" }) {
   );
 }
 
-export function DocumentsPanel() {
+export function DocumentsPanel({ onDocumentsChange }: { onDocumentsChange?: (documents: DocumentSummary[]) => void }) {
   const router = useRouter();
   const [documents, setDocuments] = useState<DocumentSummary[] | null>(null); // null = still loading
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -91,6 +91,10 @@ export function DocumentsPanel() {
       cancelled = true;
     };
   }, [router]);
+
+  useEffect(() => {
+    if (documents) onDocumentsChange?.(documents);
+  }, [documents, onDocumentsChange]);
 
   const anyProcessing = documents?.some((doc) => doc.status === "processing") ?? false;
   useEffect(() => {
@@ -144,7 +148,7 @@ export function DocumentsPanel() {
   const busy = uploads.some((u) => !u.error);
 
   return (
-    <div className="mt-10 space-y-8">
+    <div className="min-w-0 space-y-8">
       
       <label
         onDragOver={(e) => {

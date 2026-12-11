@@ -12,6 +12,7 @@ const schema = z.object({
     JWT_SECRET: z.string().min(32), 
     GEMINI_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()), // empty = not set
     EMBEDDING_MODEL: z.string().min(1).default("gemini-embedding-2"),
+    CHAT_MODEL: z.string().min(1).default("gemini-3.5-flash"),
 });
 
 const result = schema.safeParse(process.env);

@@ -5,13 +5,21 @@ const TARGET_CHARS = 1200;
 
 const OVERLAP_CHARS = 200;
 
+
 function splitSentences(text: string): string[] {
-  return text.match(/[^.!?\n]+(?:[.!?]+|\n+|$)/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
+  return text.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
 }
 
 function hardSplit(sentence: string): string[] {
   const parts: string[] = [];
-  for (let i = 0; i < sentence.length; i += TARGET_CHARS) parts.push(sentence.slice(i, i + TARGET_CHARS));
+  let rest = sentence;
+  while (rest.length > TARGET_CHARS) {
+    const space = rest.lastIndexOf(" ", TARGET_CHARS);
+    const cut = space > TARGET_CHARS / 2 ? space : TARGET_CHARS;
+    parts.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) parts.push(rest);
   return parts;
 }
 

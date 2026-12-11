@@ -8,6 +8,7 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     proxyClientMaxBodySize: "12mb",
+    proxyTimeout: 60_000, 
   },
   cacheComponents: true,
   partialPrefetching: true,

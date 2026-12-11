@@ -124,13 +124,13 @@ export async function saveVersionContent(ids: Ids, pages: string[], chunks: Embe
 
 
 
-export async function findVersionsWithoutChunks(): Promise<(Ids & { name: string })[]> {
+export async function findVersionsToEmbed(all = false): Promise<(Ids & { name: string })[]> {
   const [rows] = await pool.query<(Ids & { name: string } & RowDataPacket)[]>(
     `SELECT v.user_id AS userId, v.document_id AS documentId, v.id AS versionId, d.name
      FROM document_versions v
      JOIN documents d ON d.id = v.document_id AND d.user_id = v.user_id
      WHERE v.status = 'ready'
-       AND NOT EXISTS (SELECT 1 FROM chunks c WHERE c.version_id = v.id)`,
+       ${all ? "" : "AND NOT EXISTS (SELECT 1 FROM chunks c WHERE c.version_id = v.id)"}`,
   );
   return rows;
 }
@@ -144,7 +144,10 @@ export async function getPages(userId: string, versionId: string): Promise<strin
 }
 
 export async function saveChunks(ids: Ids, chunks: EmbeddedChunk[]): Promise<void> {
-  await inTransaction((connection) => insertChunks(connection, ids, chunks));
+  await inTransaction(async (connection) => {
+    await connection.execute("DELETE FROM chunks WHERE version_id = ? AND user_id = ?", [ids.versionId, ids.userId]);
+    await insertChunks(connection, ids, chunks);
+  });
 }
 
 export async function markVersionFailed(userId: string, versionId: string, message: string): Promise<void> {
